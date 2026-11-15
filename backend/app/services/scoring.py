@@ -25,20 +25,17 @@ def profile_for(complexity: int) -> dict:
 
 
 def proximity_index(distance_km: float, max_radius_km: float) -> float:
-    """1.0 in the same area, falling linearly to 0 at the service radius."""
     if distance_km <= 0:
         return 1.0
     return clamp01(1.0 - distance_km / max_radius_km)
 
 
 def rating_index(avg_rating: float, rating_count: int) -> float:
-    """Bayesian-smoothed rating on 0..1: one lucky 5-star review must not beat a long record of 4.8s."""
     smoothed = (avg_rating * rating_count + PRIOR_RATING * PRIOR_WEIGHT) / (rating_count + PRIOR_WEIGHT)
     return clamp01(smoothed / 5.0)
 
 
 def capability_index(years_experience: int, credential_verified: bool, completed_jobs: int) -> float:
-    """How safe is it to hand this technician a hard job?"""
     return clamp01(
         0.5 * clamp01(years_experience / 15)
         + 0.3 * (1.0 if credential_verified else 0.0)
@@ -47,7 +44,6 @@ def capability_index(years_experience: int, credential_verified: bool, completed
 
 
 def price_index(rate: float, lowest: float, highest: float) -> float:
-    """1.0 for the cheapest candidate, 0.0 for the dearest (min-max across the candidate pool)."""
     if highest <= lowest:
         return 1.0
     return clamp01(1.0 - (rate - lowest) / (highest - lowest))
@@ -80,6 +76,5 @@ def final_score(b: Breakdown, complexity: int) -> float:
 
 
 def estimate_price(hourly_rate: float, min_fixed_rate: float, complexity: int) -> tuple[float, float]:
-    """(estimated hours, indicative price). Never below the provider's minimum visit charge."""
     hours = profile_for(complexity)["hours"]
     return hours, max(float(min_fixed_rate), round(float(hourly_rate) * hours, 2))
