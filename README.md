@@ -1,4 +1,6 @@
-# Smart Home Service Management & Recommendation Platform — Module 1
+# Smart Home Service Management & Recommendation Platform — Modules 1 & 2
+
+> Module 2 (booking, quotation, matching, technician workspace): see **[MODULE2.md](MODULE2.md)**.
 
 Identity, service discovery, provider profiling and operational calendar.
 
