@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, BadgeCheck, CalendarClock, Clock, MapPin, Search, Sparkles, Timer } from "lucide-react";
 import api, { errorMessage } from "../api/client";
 import { Alert, Rating, taka } from "../components/ui";
@@ -79,13 +79,15 @@ function MatchCard({ m, onChoose }) {
 
 export default function BookService() {
   const { providerId: directId } = useParams();
+  const [searchParams] = useSearchParams();
+  const preselectedCat = searchParams.get("category_id") || "";
   const navigate = useNavigate();
 
   const [tree, setTree] = useState([]);
   const [addresses, setAddresses] = useState([]);
   const [direct, setDirect] = useState(null); // provider chosen from a profile page
 
-  const [categoryId, setCategoryId] = useState("");
+  const [categoryId, setCategoryId] = useState(preselectedCat);
   const [addressId, setAddressId] = useState("");
   const [complexity, setComplexity] = useState(2);
   const [preferredDate, setPreferredDate] = useState("");
