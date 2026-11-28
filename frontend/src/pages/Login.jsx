@@ -21,8 +21,16 @@ export default function Login() {
     setError("");
     setLoading(true);
     try {
-      await login(email, password);
-      navigate(from, { replace: true });
+      const loggedIn = await login(email, password);
+      if (from && from !== "/") {
+        navigate(from, { replace: true });
+      } else if (loggedIn?.role === "admin") {
+        navigate("/admin/dashboard", { replace: true });
+      } else if (loggedIn?.role === "provider") {
+        navigate("/provider/jobs", { replace: true });
+      } else {
+        navigate("/", { replace: true });
+      }
     } catch (err) {
       setError(err.response?.data?.detail || "Invalid email or password. Please try again.");
     } finally {
