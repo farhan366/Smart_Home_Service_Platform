@@ -11,6 +11,7 @@ import {
 import api, { errorMessage } from "../api/client";
 import ProviderCard from "../components/ProviderCard";
 import { Alert } from "../components/ui";
+import HomeAIPicks from "../components/recommendations/HomeAIPicks";
 
 const DEFAULT_AREAS = [
   "Dhanmondi", "Gulshan-1", "Gulshan-2", "Banani", "Uttara",
@@ -276,6 +277,7 @@ export default function ServiceDiscovery() {
           </div>
         )}
 
+        <HomeAIPicks />
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
           
           {/* Filters */}
