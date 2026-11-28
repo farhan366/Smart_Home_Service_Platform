@@ -1,21 +1,26 @@
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, CalendarClock, MapPin, Phone, User, XCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, CalendarClock, MapPin, Phone, ShieldAlert, User, XCircle } from "lucide-react";
 import api, { errorMessage } from "../api/client";
 import usePolling from "../hooks/usePolling";
 import { Alert, taka } from "../components/ui";
 import StatusBadge from "../components/booking/StatusBadge";
 import StatusTimeline from "../components/booking/StatusTimeline";
 import QuotationPanel from "../components/booking/QuotationPanel";
+import ReviewForm from "../components/reviews/ReviewForm";
+import OpenDisputeModal from "../components/disputes/OpenDisputeModal";
 import { complexityLabel, fmtDateTime } from "../utils/format";
 
 export default function BookingDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [booking, setBooking] = useState(null);
+  const [review, setReview] = useState(null);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [disputeModalOpen, setDisputeModalOpen] = useState(false);
   const [reason, setReason] = useState("");
 
   usePolling(() => {
@@ -23,6 +28,11 @@ export default function BookingDetail() {
       .then(({ data }) => { setBooking(data); setError(""); })
       .catch((e) => setError(errorMessage(e)));
   }, [id], 8000);
+
+  useEffect(() => {
+    if (!booking?.has_review) return;
+    api.get(`/reviews/booking/${id}`).then(({ data }) => setReview(data)).catch(() => {});
+  }, [id, booking?.has_review]);
 
   const act = async (path, body) => {
     setBusy(true);
@@ -51,7 +61,7 @@ export default function BookingDetail() {
 
   const can = (a) => booking.allowed_actions.includes(a);
   const quote = booking.active_quotation;
-  const revealed = ["confirmed", "in_progress", "completed"].includes(booking.status);
+  const revealed = ["confirmed", "in_progress", "completed", "disputed"].includes(booking.status);
 
   return (
     <main className="mx-auto max-w-3xl space-y-5 px-4 py-8">
@@ -70,6 +80,18 @@ export default function BookingDetail() {
       {booking.status === "pending" && <Alert kind="info">Waiting for {booking.provider.full_name} to review your request and send an itemised quote.</Alert>}
       {booking.status === "cancelled" && booking.cancel_reason && (
         <Alert>Cancelled by the {booking.cancelled_by}: {booking.cancel_reason}</Alert>
+      )}
+
+      {booking.has_dispute && booking.active_dispute_id && (
+        <div className="panel flex flex-wrap items-center justify-between gap-3 border-orange-200 bg-orange-50/70">
+          <div className="flex items-center gap-2 text-sm font-medium text-orange-900">
+            <ShieldAlert size={18} className="text-orange-600" />
+            <span>A dispute ticket is linked to this booking.</span>
+          </div>
+          <Link to={`/disputes/${booking.active_dispute_id}`} className="btn-ghost !py-1.5 text-xs">
+            Track Dispute Ticket →
+          </Link>
+        </div>
       )}
 
       {quote && (
@@ -91,10 +113,24 @@ export default function BookingDetail() {
         {booking.final_amount != null && <div className="sm:col-span-2 border-t border-line pt-3"><p className="text-xs text-ink/50">Amount payable</p><p className="text-xl font-bold">{taka(booking.final_amount)}</p></div>}
       </section>
 
-      {can("cancel") && (
-        <section className="space-y-2">
-          {cancelling ? (
-            <div className="panel space-y-2">
+      {/* Module 3 [Farhan]: Post-Completion Multi-Criteria Rating & Review */}
+      {(booking.status === "completed" || review) && (
+        <ReviewForm
+          bookingId={booking.id}
+          providerName={booking.provider.full_name}
+          existingReview={review}
+          onSubmitted={(created) => {
+            setReview(created);
+            setBooking((b) => ({ ...b, has_review: true, allowed_actions: b.allowed_actions.filter((a) => a !== "review") }));
+          }}
+        />
+      )}
+
+      {/* Cancel & Module 3 [Arafat] Open Dispute Actions */}
+      <section className="flex flex-wrap items-start gap-3">
+        {can("cancel") && (
+          cancelling ? (
+            <div className="panel w-full space-y-2">
               <label className="label" htmlFor="cr">Reason for cancelling</label>
               <textarea id="cr" className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
               <Alert>{actionError}</Alert>
@@ -105,8 +141,25 @@ export default function BookingDetail() {
             </div>
           ) : (
             <button className="btn-danger" onClick={() => setCancelling(true)}>Cancel booking</button>
-          )}
-        </section>
+          )
+        )}
+
+        {can("dispute") && (
+          <button className="btn-ghost border-orange-300 text-orange-800 hover:bg-orange-50" onClick={() => setDisputeModalOpen(true)}>
+            <ShieldAlert size={16} /> Report an issue / Open dispute
+          </button>
+        )}
+      </section>
+
+      {disputeModalOpen && (
+        <OpenDisputeModal
+          booking={booking}
+          onClose={() => setDisputeModalOpen(false)}
+          onCreated={(ticket) => {
+            setDisputeModalOpen(false);
+            navigate(`/disputes/${ticket.id}`);
+          }}
+        />
       )}
     </main>
   );
