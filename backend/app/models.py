@@ -4,7 +4,7 @@ import enum
 from datetime import datetime, time
 from decimal import Decimal
 
-from sqlalchemy import ( 
+from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
@@ -30,6 +30,7 @@ from app.db.base import Base, TimestampMixin
 def pg_enum(enum_cls: type[enum.Enum], name: str) -> Enum:
     """Persist enum *values* (lowercase) rather than member names."""
     return Enum(enum_cls, name=name, values_callable=lambda e: [m.value for m in e])
+
 
 def pg_enum_shared(enum_cls: type[enum.Enum], name: str) -> Enum:
     """Reference an enum type that another table already creates. create_type=False stops Alembic from
@@ -66,6 +67,7 @@ class BookingStatus(str, enum.Enum):
     CANCELLED = "cancelled"
     DISPUTED = "disputed"
 
+
 class QuotationStatus(str, enum.Enum):
     SUBMITTED = "submitted"   # awaiting the customer's decision
     ACCEPTED = "accepted"
@@ -79,11 +81,48 @@ class QuoteItemType(str, enum.Enum):
     MATERIAL = "material"
 
 
+# --- Module 3 Enums (Dispute Resolution) ---
+class DisputeCategory(str, enum.Enum):
+    WORKMANSHIP = "workmanship"
+    BILLING = "billing"
+    UNFULFILLED_SLOT = "unfulfilled_slot"
+    BEHAVIOR = "behavior"
+    OTHER = "other"
+
+
+class DisputeStatus(str, enum.Enum):
+    OPEN = "open"
+    UNDER_REVIEW = "under_review"
+    AWAITING_INFO = "awaiting_info"
+    RESOLVED_REFUND = "resolved_refund"
+    RESOLVED_REWORK = "resolved_rework"
+    REJECTED = "rejected"
+
+
+class DisputePriority(str, enum.Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    URGENT = "urgent"
+
+
 ACTIVE_BOOKING_STATUSES = (
     BookingStatus.PENDING,
     BookingStatus.QUOTED,
     BookingStatus.CONFIRMED,
     BookingStatus.IN_PROGRESS,
+)
+
+OPEN_DISPUTE_STATUSES = (
+    DisputeStatus.OPEN,
+    DisputeStatus.UNDER_REVIEW,
+    DisputeStatus.AWAITING_INFO,
+)
+
+RESOLVED_DISPUTE_STATUSES = (
+    DisputeStatus.RESOLVED_REFUND,
+    DisputeStatus.RESOLVED_REWORK,
+    DisputeStatus.REJECTED,
 )
 
 
@@ -160,6 +199,7 @@ class ServiceCategory(TimestampMixin, Base):
     children: Mapped[list[ServiceCategory]] = relationship(
         back_populates="parent", cascade="all, delete-orphan", order_by="ServiceCategory.sort_order"
     )
+
 
 # Provider profiling
 class ProviderProfile(TimestampMixin, Base):
@@ -269,10 +309,11 @@ class AvailabilityRule(TimestampMixin, Base):
     is_available: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
 
     provider: Mapped[ProviderProfile] = relationship(back_populates="availability_rules")
- 
+
+
 class Booking(TimestampMixin, Base):
-    """Lifecycle: pending -> quoted -> confirmed -> in_progress -> completed
-    (cancelled from pending/quoted/confirmed). Transitions are enforced in app.services.booking_service."""
+    """Lifecycle: pending -> quoted -> confirmed -> in_progress -> completed (-> disputed -> completed/cancelled).
+    Transitions are enforced in app.services.booking_service."""
 
     __tablename__ = "bookings"
     __table_args__ = (
@@ -318,6 +359,12 @@ class Booking(TimestampMixin, Base):
     events: Mapped[list[BookingStatusEvent]] = relationship(
         back_populates="booking", cascade="all, delete-orphan", order_by="BookingStatusEvent.id"
     )
+    review: Mapped[Review | None] = relationship(
+        back_populates="booking", cascade="all, delete-orphan", uselist=False
+    )
+    disputes: Mapped[list[Dispute]] = relationship(
+        back_populates="booking", cascade="all, delete-orphan", order_by="Dispute.id.desc()"
+    )
 
 
 class BookingStatusEvent(Base):
@@ -330,7 +377,7 @@ class BookingStatusEvent(Base):
     from_status: Mapped[BookingStatus | None] = mapped_column(pg_enum_shared(BookingStatus, "booking_status"))
     to_status: Mapped[BookingStatus] = mapped_column(pg_enum_shared(BookingStatus, "booking_status"))
     actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
-    actor_role: Mapped[str] = mapped_column(String(20))  # customer | provider | system
+    actor_role: Mapped[str] = mapped_column(String(20))  # customer | provider | admin | system
     note: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -395,8 +442,6 @@ class QuotationItem(Base):
 
 
 class SlotLock(Base):
-    """Short-lived hold on a slot while a customer completes checkout (Module 2)."""
-
     __tablename__ = "slot_locks"
     __table_args__ = (Index("ix_lock_provider_window", "provider_id", "start_at", "end_at"),)
 
@@ -408,20 +453,113 @@ class SlotLock(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
+# --- Module 3: Multi-Criteria Ratings & Reviews [Farhan] ---
 class Review(TimestampMixin, Base):
     __tablename__ = "reviews"
-    __table_args__ = (CheckConstraint("rating BETWEEN 1 AND 5", name="ck_review_rating"),)
+    __table_args__ = (
+        CheckConstraint("rating BETWEEN 1 AND 5", name="ck_review_rating"),
+        CheckConstraint("punctuality_rating BETWEEN 1 AND 5", name="ck_review_punctuality"),
+        CheckConstraint("technical_skill_rating BETWEEN 1 AND 5", name="ck_review_technical"),
+        CheckConstraint("professionalism_rating BETWEEN 1 AND 5", name="ck_review_professionalism"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     booking_id: Mapped[int] = mapped_column(ForeignKey("bookings.id", ondelete="CASCADE"), unique=True)
     customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     provider_id: Mapped[int] = mapped_column(ForeignKey("provider_profiles.id", ondelete="CASCADE"), index=True)
-    rating: Mapped[int] = mapped_column(SmallInteger)
+    rating: Mapped[int] = mapped_column(SmallInteger)  # Overall 1..5
+    punctuality_rating: Mapped[int] = mapped_column(SmallInteger, default=5, server_default=text("5"))
+    technical_skill_rating: Mapped[int] = mapped_column(SmallInteger, default=5, server_default=text("5"))
+    professionalism_rating: Mapped[int] = mapped_column(SmallInteger, default=5, server_default=text("5"))
     comment: Mapped[str | None] = mapped_column(Text)
+    provider_reply: Mapped[str | None] = mapped_column(Text)
+    provider_replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    booking: Mapped[Booking] = relationship(back_populates="review")
+    customer: Mapped[User] = relationship(foreign_keys=[customer_id])
+    provider: Mapped[ProviderProfile] = relationship(foreign_keys=[provider_id])
+
+
+# --- Module 3: Dispute Resolution & Media Evidence [Arafat] ---
+class Dispute(TimestampMixin, Base):
+    __tablename__ = "disputes"
+    __table_args__ = (
+        Index("ix_dispute_status_created", "status", "created_at"),
+        CheckConstraint("disputed_amount IS NULL OR disputed_amount >= 0", name="ck_dispute_amount"),
+        CheckConstraint("refund_amount IS NULL OR refund_amount >= 0", name="ck_dispute_refund"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_code: Mapped[str] = mapped_column(String(24), unique=True, index=True)
+    booking_id: Mapped[int] = mapped_column(ForeignKey("bookings.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("provider_profiles.id", ondelete="CASCADE"), index=True)
+    category: Mapped[DisputeCategory] = mapped_column(pg_enum(DisputeCategory, "dispute_category"), index=True)
+    status: Mapped[DisputeStatus] = mapped_column(
+        pg_enum(DisputeStatus, "dispute_status"), default=DisputeStatus.OPEN, index=True
+    )
+    priority: Mapped[DisputePriority] = mapped_column(
+        pg_enum(DisputePriority, "dispute_priority"), default=DisputePriority.MEDIUM
+    )
+    subject: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text)
+    disputed_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+
+    provider_response: Mapped[str | None] = mapped_column(Text)
+    provider_responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    resolution_note: Mapped[str | None] = mapped_column(Text)
+    refund_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    resolved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    booking: Mapped[Booking] = relationship(back_populates="disputes")
+    customer: Mapped[User] = relationship(foreign_keys=[customer_id])
+    provider: Mapped[ProviderProfile] = relationship(foreign_keys=[provider_id])
+    resolved_by: Mapped[User | None] = relationship(foreign_keys=[resolved_by_id])
+    evidences: Mapped[list[DisputeEvidence]] = relationship(
+        back_populates="dispute", cascade="all, delete-orphan", order_by="DisputeEvidence.id"
+    )
+    events: Mapped[list[DisputeEvent]] = relationship(
+        back_populates="dispute", cascade="all, delete-orphan", order_by="DisputeEvent.id"
+    )
+
+
+class DisputeEvidence(TimestampMixin, Base):
+    __tablename__ = "dispute_evidences"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dispute_id: Mapped[int] = mapped_column(ForeignKey("disputes.id", ondelete="CASCADE"), index=True)
+    uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    uploader_role: Mapped[str] = mapped_column(String(20))  # customer | provider | admin
+    file_path: Mapped[str] = mapped_column(String(500))     # private; served via authenticated endpoint
+    original_filename: Mapped[str] = mapped_column(String(255))
+    mime_type: Mapped[str] = mapped_column(String(100))
+    file_size: Mapped[int] = mapped_column(Integer, default=0)
+    caption: Mapped[str | None] = mapped_column(String(255))
+
+    dispute: Mapped[Dispute] = relationship(back_populates="evidences")
+    uploaded_by: Mapped[User | None] = relationship(foreign_keys=[uploaded_by_id])
+
+
+class DisputeEvent(Base):
+    __tablename__ = "dispute_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dispute_id: Mapped[int] = mapped_column(ForeignKey("disputes.id", ondelete="CASCADE"), index=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    actor_role: Mapped[str] = mapped_column(String(20))  # customer | provider | admin | system
+    actor_name: Mapped[str | None] = mapped_column(String(120))
+    from_status: Mapped[str | None] = mapped_column(String(40))
+    to_status: Mapped[str] = mapped_column(String(40))
+    message: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    dispute: Mapped[Dispute] = relationship(back_populates="events")
 
 
 class ServiceEngagementLog(Base):
-    """Past service engagement / interaction events (also the training signal for Module 3's recommender)."""
+    """Past service engagement / interaction events (training signal for Module 3's hybrid recommender)."""
 
     __tablename__ = "service_engagement_logs"
     __table_args__ = (Index("ix_engagement_customer_time", "customer_id", "occurred_at"),)
@@ -431,7 +569,7 @@ class ServiceEngagementLog(Base):
     provider_id: Mapped[int | None] = mapped_column(ForeignKey("provider_profiles.id", ondelete="SET NULL"))
     category_id: Mapped[int | None] = mapped_column(ForeignKey("service_categories.id", ondelete="SET NULL"))
     booking_id: Mapped[int | None] = mapped_column(ForeignKey("bookings.id", ondelete="SET NULL"))
-    event_type: Mapped[str] = mapped_column(String(40))  # profile_view | search | booked | completed ...
+    event_type: Mapped[str] = mapped_column(String(40))  # profile_view | match_request | booked | completed | reviewed
     summary: Mapped[str | None] = mapped_column(String(255))
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
