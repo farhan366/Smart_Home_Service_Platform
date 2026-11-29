@@ -452,8 +452,6 @@ class SlotLock(Base):
     end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
-
-# --- Module 3: Multi-Criteria Ratings & Reviews [Farhan] ---
 class Review(TimestampMixin, Base):
     __tablename__ = "reviews"
     __table_args__ = (
