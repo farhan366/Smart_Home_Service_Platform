@@ -1,13 +1,3 @@
-"""Rich Module 3 demo data (run AFTER seed & seed_demo):  python -m scripts.seed_module3
-
-Seeds:
-  - Additional Dhaka households (customers) across Gulshan-1, Banani, Uttara, Mirpur, Mohammadpur, Bashundhara R/A
-  - 2 extra providers (Cleaning & Pest Control / Painting) so all major categories have verified pros
-  - Multi-month completed bookings with itemized quotations (realistic 12–135 min response latencies)
-  - Multi-criteria Reviews (punctuality, technical skill, professionalism + written feedback + provider replies)
-  - Sample Dispute tickets (Open, Under Review, Resolved Refund) with timeline events
-  - Engagement logs powering the Scikit-Learn Hybrid Collaborative + Content-Based Recommender
-"""
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
