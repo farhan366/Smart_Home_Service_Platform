@@ -1,11 +1,3 @@
-"""Module 3 [Farhan]: Hybrid AI Recommendation Engine.
-
-Combines four signals using Scikit-Learn (TF-IDF + Cosine Similarity):
-  1. Collaborative Filtering (User-User + Item-Item Cosine Similarity over household interactions)
-  2. Content-Based Filtering (TF-IDF Cosine Similarity over service domain descriptions & tags)
-  3. Historical Maintenance Frequency (Elapsed time vs. recommended household maintenance cycle)
-  4. Seasonal Triggers (Dhaka climate calendar: Pre-Summer, Monsoon, Post-Monsoon, Winter)
-"""
 from __future__ import annotations
 
 from collections import defaultdict
