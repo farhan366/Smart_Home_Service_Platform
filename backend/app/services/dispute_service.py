@@ -1,13 +1,11 @@
-from __future__ import annotations
 
+from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
-
 from app.core.config import settings
 from app.models import (
     OPEN_DISPUTE_STATUSES,
@@ -33,7 +31,6 @@ from app.schemas.dispute import (
     DisputeStatusUpdate,
 )
 from app.services import booking_service as bs
-
 MAX_EVIDENCE_FILES = 8
 ALLOWED_EVIDENCE_UPLOADS = {
     "image/jpeg": (".jpg", b"\xff\xd8"),
@@ -41,7 +38,6 @@ ALLOWED_EVIDENCE_UPLOADS = {
     "image/webp": (".webp", b"RIFF"),
     "application/pdf": (".pdf", b"%PDF"),
 }
-
 DISPUTABLE_BOOKING_STATUSES = (
     BookingStatus.CONFIRMED,
     BookingStatus.IN_PROGRESS,
