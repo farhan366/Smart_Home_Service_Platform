@@ -1,4 +1,3 @@
-"""Module 3 [Farhan]: Multi-criteria ratings, qualitative feedback, provider replies & aggregate recalculation."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
