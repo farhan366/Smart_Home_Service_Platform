@@ -478,7 +478,6 @@ class Review(TimestampMixin, Base):
     provider: Mapped[ProviderProfile] = relationship(foreign_keys=[provider_id])
 
 
-# --- Module 3: Dispute Resolution & Media Evidence [Arafat] ---
 class Dispute(TimestampMixin, Base):
     __tablename__ = "disputes"
     __table_args__ = (
@@ -557,7 +556,6 @@ class DisputeEvent(Base):
 
 
 class ServiceEngagementLog(Base):
-    """Past service engagement / interaction events (training signal for Module 3's hybrid recommender)."""
 
     __tablename__ = "service_engagement_logs"
     __table_args__ = (Index("ix_engagement_customer_time", "customer_id", "occurred_at"),)
