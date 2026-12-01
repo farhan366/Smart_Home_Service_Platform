@@ -25,6 +25,7 @@ function KpiCard({ label, value, sub, icon: Icon, tone = "text-ink" }) {
   );
 }
 
+
 function HorizontalBars({ rows, labelOf, valueOf, subOf, barClass = "bg-lagoon" }) {
   const max = Math.max(1, ...rows.map(valueOf));
   return (
