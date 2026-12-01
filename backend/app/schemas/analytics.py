@@ -2,7 +2,6 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
-
 class PlatformKPIs(BaseModel):
     total_bookings: int
     completed_bookings: int
