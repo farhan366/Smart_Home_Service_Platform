@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+
 from app.core.deps import require_admin
 from app.db.session import get_db
 from app.models import User
