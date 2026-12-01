@@ -42,7 +42,6 @@ from app.services.booking_service import aware, local_tz, money
 
 ZERO = Decimal("0.00")
 
-
 def _month_start(d: date) -> date:
     return d.replace(day=1)
 
